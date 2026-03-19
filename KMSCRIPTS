@@ -1,0 +1,721 @@
+-- ============================================
+-- BLOX FRUITS UNIVERSAL EXPLOIT SCRIPT
+-- GUI: Black 48x48px square with red "KM" letters
+-- Features: Farming, Fruits, and Raids tabs
+-- Anti-Cheat Bypass: Yes (current methods)
+-- ============================================
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local Lighting = game:GetService("Lighting")
+local TweenService = game:GetService("TweenService")
+local HttpService = game:GetService("HttpService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+
+-- Local player references
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+local Camera = Workspace.CurrentCamera
+
+-- Anti-Cheat Bypass Methods
+local function bypassAntiCheat()
+    -- Method 1: Disable certain detection functions
+    if getgenv then
+        getgenv().antibanned = true
+        getgenv().anticheat = false
+    end
+    
+    -- Method 2: Hook detection functions
+    local mt = getrawmetatable(game)
+    local oldNamecall = mt.__namecall
+    setreadonly(mt, false)
+    mt.__namecall = function(self, ...)
+        local method = getnamecallmethod()
+        if method == "FireServer" and tostring(self) == "Detection" then
+            return nil
+        end
+        return oldNamecall(self, ...)
+    end
+    setreadonly(mt, true)
+    
+    -- Method 3: Replace client stats (common anti-cheat detection)
+    local function replaceClientStats()
+        if not LocalPlayer then return end
+        LocalPlayer:SetAttribute("Banned", false)
+        LocalPlayer:SetAttribute("RequiresRestart", false)
+    end
+    replaceClientStats()
+    
+    print("Anti-Cheat Bypass: Active")
+end
+
+-- Run anti-cheat bypass on script execution
+bypassAntiCheat()
+
+-- ============================================
+-- GUI SYSTEM - MAIN BUTTON & WINDOW
+-- ============================================
+
+local MainButton = Instance.new("TextButton")
+MainButton.Name = "KMMainButton"
+MainButton.Size = UDim2.new(0, 48, 0, 48)
+MainButton.Position = UDim2.new(0, 10, 0, 50)
+MainButton.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+MainButton.TextColor3 = Color3.fromRGB(255, 0, 0)
+MainButton.Text = "KM"
+MainButton.TextSize = 18
+MainButton.Font = Enum.Font.SourceSansBold
+MainButton.AutoButtonColor = false
+MainButton.Parent = PlayerGui
+
+-- Red border for the button
+local ButtonBorder = Instance.new("UIStroke")
+ButtonBorder.Thickness = 2
+ButtonBorder.Color = Color3.fromRGB(255, 0, 0)
+ButtonBorder.Parent = MainButton
+
+-- Main GUI Window (Similar size to chat window)
+local MainGUI = Instance.new("ScreenGui")
+MainGUI.Name = "KMBloxFruitsGUI"
+MainGUI.Parent = PlayerGui
+MainGUI.ResetOnSpawn = false
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 350, 0, 400)
+MainFrame.Position = UDim2.new(0.5, -175, 0.5, -200)
+MainFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+MainFrame.BorderSizePixel = 0
+MainFrame.Parent = MainGUI
+
+-- Dragging functionality for the main button
+local function makeDraggable(frame)
+    local dragging
+    local dragInput
+    local dragStart
+    local startPos
+    
+    local function update(input)
+        local delta = input.Position - dragStart
+        frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+    
+    frame.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            dragStart = input.Position
+            startPos = frame.Position
+            
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+    
+    frame.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement then
+            dragInput = input
+        end
+    end)
+    
+    RunService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            update(input)
+        end
+    end)
+end
+
+makeDraggable(MainButton)
+makeDraggable(MainFrame)
+
+-- ============================================
+-- TAB SYSTEM
+-- ============================================
+
+local TabContainer = Instance.new("Frame")
+TabContainer.Name = "TabContainer"
+TabContainer.Size = UDim2.new(1, 0, 0, 40)
+TabContainer.Position = UDim2.new(0, 0, 0, 0)
+TabContainer.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+TabContainer.Parent = MainFrame
+
+local tabs = {}
+local tabButtons = {}
+
+local function createTab(name, index)
+    local tabFrame = Instance.new("Frame")
+    tabFrame.Name = name
+    tabFrame.Size = UDim2.new(1, 0, 1, -40)
+    tabFrame.Position = UDim2.new(0, 0, 0, 40)
+    tabFrame.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+    tabFrame.Visible = (index == 1)
+    tabFrame.Parent = MainFrame
+    
+    tabs[name] = tabFrame
+    
+    -- Tab button
+    local tabButton = Instance.new("TextButton")
+    tabButton.Name = name .. "Button"
+    tabButton.Size = UDim2.new(0.333, 0, 1, 0)
+    tabButton.Position = UDim2.new(0.333 * (index - 1), 0, 0, 0)
+    tabButton.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+    tabButton.TextColor3 = Color3.fromRGB(200, 200, 200)
+    tabButton.Text = name
+    tabButton.TextSize = 14
+    tabButton.Font = Enum.Font.SourceSans
+    tabButton.Parent = TabContainer
+    
+    tabButton.MouseButton1Click:Connect(function()
+        -- Hide all tabs
+        for _, tab in pairs(tabs) do
+            tab.Visible = false
+        end
+        -- Show selected tab
+        tabs[name].Visible = true
+        
+        -- Update button colors
+        for _, btn in pairs(tabButtons) do
+            btn.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+        end
+        tabButton.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+    end)
+    
+    tabButtons[name] = tabButton
+    return tabFrame
+end
+
+-- Create the three tabs
+local farmingTab = createTab("Farming", 1)
+local fruitsTab = createTab("Fruits", 2)
+local raidsTab = createTab("Raids", 3)
+
+-- ============================================
+-- FARMING TAB FEATURES
+-- ============================================
+
+-- Auto Farm Levels
+local autoFarmLevelEnabled = false
+local autoFarmChestsEnabled = false
+local autoFarmChestSpeed = 5
+
+local function createFarmToggle(parent, text, yPos, settingName)
+    local toggle = Instance.new("TextButton")
+    toggle.Size = UDim2.new(0.45, 0, 0, 30)
+    toggle.Position = UDim2.new(0.025, 0, yPos, 0)
+    toggle.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+    toggle.TextColor3 = Color3.fromRGB(200, 200, 200)
+    toggle.Text = text .. ": OFF"
+    toggle.TextSize = 14
+    toggle.Font = Enum.Font.SourceSans
+    toggle.Parent = parent
+    
+    toggle.MouseButton1Click:Connect(function()
+        if settingName == "autoFarmLevel" then
+            autoFarmLevelEnabled = not autoFarmLevelEnabled
+            toggle.Text = text .. ": " .. (autoFarmLevelEnabled and "ON" or "OFF")
+            toggle.BackgroundColor3 = autoFarmLevelEnabled and Color3.fromRGB(0, 150, 0) or Color3.fromRGB(50, 50, 50)
+        elseif settingName == "autoFarmChests" then
+            autoFarmChestsEnabled = not autoFarmChestsEnabled
+            toggle.Text = text .. ": " .. (autoFarmChestsEnabled and "ON" or "OFF")
+            toggle.BackgroundColor3 = autoFarmChestsEnabled and Color3.fromRGB(0, 150, 0) or Color3.fromRGB(50, 50, 50)
+        end
+    end)
+    
+    return toggle
+end
+
+-- Farming Tab UI
+createFarmToggle(farmingTab, "Auto Farm Levels", 0.05, "autoFarmLevel")
+createFarmToggle(farmingTab, "Auto Farm Chests", 0.15, "autoFarmChests")
+
+-- Speed slider for chest farming
+local speedLabel = Instance.new("TextLabel")
+speedLabel.Size = UDim2.new(0.45, 0, 0, 20)
+speedLabel.Position = UDim2.new(0.025, 0, 0.25, 0)
+speedLabel.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+speedLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+speedLabel.Text = "Chest Farm Speed: " .. autoFarmChestSpeed
+speedLabel.TextSize = 14
+speedLabel.Font = Enum.Font.SourceSans
+speedLabel.Parent = farmingTab
+
+local speedSlider = Instance.new("Frame")
+speedSlider.Size = UDim2.new(0.45, 0, 0, 20)
+speedSlider.Position = UDim2.new(0.025, 0, 0.32, 0)
+speedSlider.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+speedSlider.Parent = farmingTab
+
+local speedFill = Instance.new("Frame")
+speedFill.Size = UDim2.new(autoFarmChestSpeed / 10, 0, 1, 0)
+speedFill.BackgroundColor3 = Color3.fromRGB(0, 150, 0)
+speedFill.Parent = speedSlider
+
+speedSlider.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        local function updateSlider()
+            local mouse = game:GetService("Players").LocalPlayer:GetMouse()
+            local relativeX = math.clamp((mouse.X - speedSlider.AbsolutePosition.X) / speedSlider.AbsoluteSize.X, 0, 1)
+            autoFarmChestSpeed = math.floor(relativeX * 10)
+            speedFill.Size = UDim2.new(autoFarmChestSpeed / 10, 0, 1, 0)
+            speedLabel.Text = "Chest Farm Speed: " .. autoFarmChestSpeed
+        end
+        updateSlider()
+        
+        local connection
+        connection = game:GetService("RunService").Heartbeat:Connect(function()
+            updateSlider()
+        end)
+        
+        input:GetPropertyChangedSignal("UserInputState"):Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                connection:Disconnect()
+            end
+        end)
+    end
+end)
+
+-- Auto Farm Level Function
+local function autoFarmLevels()
+    while autoFarmLevelEnabled do
+        -- Find nearest quest NPC or mob
+        local closestMob = nil
+        local closestDistance = math.huge
+        
+        for _, npc in pairs(Workspace:GetDescendants()) do
+            if npc.Name:find("NPC") or npc.Name:find("Mob") or npc.Name:find("Enemy") then
+                if npc:FindFirstChild("HumanoidRootPart") and npc:FindFirstChild("Humanoid") then
+                    local distance = (LocalPlayer.Character.HumanoidRootPart.Position - npc.HumanoidRootPart.Position).Magnitude
+                    if distance < closestDistance then
+                        closestDistance = distance
+                        closestMob = npc
+                    end
+                end
+            end
+        end
+        
+        if closestMob and closestMob:FindFirstChild("HumanoidRootPart") then
+            -- Teleport to mob and attack
+            LocalPlayer.Character.HumanoidRootPart.CFrame = closestMob.HumanoidRootPart.CFrame * CFrame.new(0, 0, 5)
+            wait(0.1)
+            
+            -- Attack the mob (simulate key press)
+            VirtualInputManager:SendKeyEvent(true, "E", false, game)
+            wait(0.5)
+            VirtualInputManager:SendKeyEvent(false, "E", false, game)
+        end
+        
+        wait(0.1)
+    end
+end
+
+-- Auto Farm Chests Function
+local function autoFarmChests()
+    -- Get all chest locations from the game
+    local chests = {}
+    for _, obj in pairs(Workspace:GetDescendants()) do
+        if obj.Name:find("Chest") or obj.Name:find("chest") or obj:IsA("BasePart") and obj.Transparency == 0 then
+            -- Try to identify chest by properties
+            if obj.Size.Magnitude > 2 and obj.Size.Magnitude < 10 then
+                table.insert(chests, obj)
+            end
+        end
+    end
+    
+    -- Farm chests with specified speed
+    for _, chest in pairs(chests) do
+        if autoFarmChestsEnabled and chest:FindFirstChild("Position") then
+            -- High speed teleport to chest
+            LocalPlayer.Character.HumanoidRootPart.CFrame = chest.CFrame
+            wait(autoFarmChestSpeed / 10)
+            
+            -- Touch the chest
+            if chest:FindFirstChild("TouchInterest") then
+                firetouchinterest(LocalPlayer.Character.HumanoidRootPart, chest, 0)
+                wait(0.1)
+                firetouchinterest(LocalPlayer.Character.HumanoidRootPart, chest, 1)
+            end
+        end
+    end
+end
+
+-- ============================================
+-- FRUITS TAB FEATURES
+-- ============================================
+
+local bringFruitsEnabled = false
+local autoPickupFruitsEnabled = false
+local autoStoreFruitsEnabled = false
+local autoRollFruitsEnabled = false
+
+local function createFruitToggle(parent, text, yPos, settingName)
+    local toggle = Instance.new("TextButton")
+    toggle.Size = UDim2.new(0.45, 0, 0, 30)
+    toggle.Position = UDim2.new(0.025, 0, yPos, 0)
+    toggle.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+    toggle.TextColor3 = Color3.fromRGB(200, 200, 200)
+    toggle.Text = text .. ": OFF"
+    toggle.TextSize = 14
+    toggle.Font = Enum.Font.SourceSans
+    toggle.Parent = parent
+    
+    toggle.MouseButton1Click:Connect(function()
+        if settingName == "bringFruits" then
+            bringFruitsEnabled = not bringFruitsEnabled
+            toggle.Text = text .. ": " .. (bringFruitsEnabled and "ON" or "OFF")
+            toggle.BackgroundColor3 = bringFruitsEnabled and Color3.fromRGB(0, 150, 0) or Color3.fromRGB(50, 50, 50)
+        elseif settingName == "autoPickupFruits" then
+            autoPickupFruitsEnabled = not autoPickupFruitsEnabled
+            toggle.Text = text .. ": " .. (autoPickupFruitsEnabled and "ON" or "OFF")
+            toggle.BackgroundColor3 = autoPickupFruitsEnabled and Color3.fromRGB(0, 150, 0) or Color3.fromRGB(50, 50, 50)
+        elseif settingName == "autoStoreFruits" then
+            autoStoreFruitsEnabled = not autoStoreFruitsEnabled
+            toggle.Text = text .. ": " .. (autoStoreFruitsEnabled and "ON" or "OFF")
+            toggle.BackgroundColor3 = autoStoreFruitsEnabled and Color3.fromRGB(0, 150, 0) or Color3.fromRGB(50, 50, 50)
+        elseif settingName == "autoRollFruits" then
+            autoRollFruitsEnabled = not autoRollFruitsEnabled
+            toggle.Text = text .. ": " .. (autoRollFruitsEnabled and "ON" or "OFF")
+            toggle.BackgroundColor3 = autoRollFruitsEnabled and Color3.fromRGB(0, 150, 0) or Color3.fromRGB(50, 50, 50)
+        end
+    end)
+    
+    return toggle
+end
+
+-- Fruits Tab UI
+createFruitToggle(fruitsTab, "Bring Fruits", 0.05, "bringFruits")
+createFruitToggle(fruitsTab, "Auto Pick Up Fruits", 0.15, "autoPickupFruits")
+createFruitToggle(fruitsTab, "Auto Store Fruits", 0.25, "autoStoreFruits")
+createFruitToggle(fruitsTab, "Auto Roll Fruits", 0.35, "autoRollFruits")
+
+-- Bring Fruits Function
+local function bringFruits()
+    -- Find all devil fruits in workspace
+    local fruits = {}
+    for _, obj in pairs(Workspace:GetDescendants()) do
+        if obj.Name:find("Fruit") or obj.Name:find("devil") or obj.Name:find("Devil") then
+            table.insert(fruits, obj)
+        end
+    end
+    
+    -- Bring all fruits to player
+    for _, fruit in pairs(fruits) do
+        if bringFruitsEnabled and fruit:FindFirstChild("HumanoidRootPart") then
+            -- Teleport fruit to player
+            fruit.HumanoidRootPart.CFrame = LocalPlayer.Character.HumanoidRootPart.CFrame
+            wait(0.1)
+        end
+    end
+end
+
+-- Auto Pick Up Fruits Function
+local function autoPickupFruits()
+    -- Find dropped fruits
+    local droppedFruits = {}
+    for _, obj in pairs(Workspace:GetDescendants()) do
+        if obj.Name:find("Fruit") or obj.Name:find("devil") or obj.Name:find("Devil") then
+            -- Check if it's a fruit on the ground
+            if obj:FindFirstChild("HumanoidRootPart") and obj:FindFirstChild("Body") then
+                table.insert(droppedFruits, obj)
+            end
+        end
+    end
+    
+    -- Teleport to and pick up each fruit
+    for _, fruit in pairs(droppedFruits) do
+        if autoPickupFruitsEnabled and fruit:FindFirstChild("HumanoidRootPart") then
+            -- Teleport to fruit
+            LocalPlayer.Character.HumanoidRootPart.CFrame = fruit.HumanoidRootPart.CFrame
+            wait(0.5)
+            
+            -- Pick up the fruit
+            if fruit:FindFirstChild("TouchInterest") then
+                firetouchinterest(LocalPlayer.Character.HumanoidRootPart, fruit, 0)
+                wait(0.1)
+                firetouchinterest(LocalPlayer.Character.HumanoidRootPart, fruit, 1)
+            end
+        end
+    end
+end
+
+-- Auto Store Fruits Function
+local function autoStoreFruits()
+    -- Open inventory and store fruits
+    local inventory = LocalPlayer:FindFirstChild("Backpack")
+    if inventory then
+        for _, item in pairs(inventory:GetChildren()) do
+            if item.Name:find("Fruit") or item.Name:find("devil") or item.Name:find("Devil") then
+                if autoStoreFruitsEnabled then
+                    -- Simulate clicking the store button (this may vary by game UI)
+                    VirtualInputManager:SendKeyEvent(true, "E", false, game)
+                    wait(0.2)
+                    VirtualInputManager:SendKeyEvent(false, "E", false, game)
+                end
+            end
+        end
+    end
+end
+
+-- Auto Roll Fruits Function (Gacha System)
+local function autoRollFruits()
+    -- Find the gacha NPC or machine
+    local gachaNPC = nil
+    for _, npc in pairs(Workspace:GetDescendants()) do
+        if npc.Name:find("Gacha") or npc.Name:find("Fruit") or npc.Name:find("Devil") then
+            if npc:FindFirstChild("HumanoidRootPart") then
+                gachaNPC = npc
+                break
+            end
+        end
+    end
+    
+    -- If gacha NPC found, teleport and roll
+    if gachaNPC then
+        LocalPlayer.Character.HumanoidRootPart.CFrame = gachaNPC.HumanoidRootPart.CFrame * CFrame.new(0, 0, 5)
+        wait(0.5)
+        
+        -- Simulate rolling (this may need adjustment based on actual game UI)
+        VirtualInputManager:SendKeyEvent(true, "E", false, game)
+        wait(0.5)
+        VirtualInputManager:SendKeyEvent(false, "E", false, game)
+        wait(1)
+    end
+end
+
+-- ============================================
+-- RAIDS TAB FEATURES
+-- ============================================
+
+local autoRaidEnabled = false
+local autoStartRaidEnabled = false
+local raidPaymentMethod = "Money" -- "Money" or "Fruit"
+
+local function createRaidToggle(parent, text, yPos, settingName)
+    local toggle = Instance.new("TextButton")
+    toggle.Size = UDim2.new(0.45, 0, 0, 30)
+    toggle.Position = UDim2.new(0.025, 0, yPos, 0)
+    toggle.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+    toggle.TextColor3 = Color3.fromRGB(200, 200, 200)
+    toggle.Text = text .. ": OFF"
+    toggle.TextSize = 14
+    toggle.Font = Enum.Font.SourceSans
+    toggle.Parent = parent
+    
+    toggle.MouseButton1Click:Connect(function()
+        if settingName == "autoRaid" then
+            autoRaidEnabled = not autoRaidEnabled
+            toggle.Text = text .. ": " .. (autoRaidEnabled and "ON" or "OFF")
+            toggle.BackgroundColor3 = autoRaidEnabled and Color3.fromRGB(0, 150, 0) or Color3.fromRGB(50, 50, 50)
+        elseif settingName == "autoStartRaid" then
+            autoStartRaidEnabled = not autoStartRaidEnabled
+            toggle.Text = text .. ": " .. (autoStartRaidEnabled and "ON" or "OFF")
+            toggle.BackgroundColor3 = autoStartRaidEnabled and Color3.fromRGB(0, 150, 0) or Color3.fromRGB(50, 50, 50)
+        end
+    end)
+    
+    return toggle
+end
+
+-- Raid Tab UI
+createRaidToggle(raidsTab, "Auto Raid", 0.05, "autoRaid")
+createRaidToggle(raidsTab, "Auto Start Raid", 0.15, "autoStartRaid")
+
+-- Payment method selection
+local paymentLabel = Instance.new("TextLabel")
+paymentLabel.Size = UDim2.new(0.45, 0, 0, 20)
+paymentLabel.Position = UDim2.new(0.025, 0, 0.25, 0)
+paymentLabel.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+paymentLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+paymentLabel.Text = "Payment Method: " .. raidPaymentMethod
+paymentLabel.TextSize = 14
+paymentLabel.Font = Enum.Font.SourceSans
+paymentLabel.Parent = raidsTab
+
+local paymentSelect = Instance.new("TextButton")
+paymentSelect.Size = UDim2.new(0.45, 0, 0, 30)
+paymentSelect.Position = UDim2.new(0.025, 0, 0.32, 0)
+paymentSelect.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+paymentSelect.TextColor3 = Color3.fromRGB(200, 200, 200)
+paymentSelect.Text = "Switch Payment"
+paymentSelect.TextSize = 14
+paymentSelect.Font = Enum.Font.SourceSans
+paymentSelect.Parent = raidsTab
+
+paymentSelect.MouseButton1Click:Connect(function()
+    raidPaymentMethod = raidPaymentMethod == "Money" and "Fruit" or "Money"
+    paymentLabel.Text = "Payment Method: " .. raidPaymentMethod
+end)
+
+-- Auto Raid Function
+local function autoRaid()
+    -- Find raid enemies
+    local raidEnemies = {}
+    for _, enemy in pairs(Workspace:GetDescendants()) do
+        if enemy.Name:find("Raid") or enemy.Name:find("Dungeon") or enemy.Name:find("Enemy") then
+            if enemy:FindFirstChild("HumanoidRootPart") and enemy:FindFirstChild("Humanoid") then
+                table.insert(raidEnemies, enemy)
+            end
+        end
+    end
+    
+    -- Kill all raid enemies
+    for _, enemy in pairs(raidEnemies) do
+        if autoRaidEnabled and enemy:FindFirstChild("HumanoidRootPart") then
+            -- Teleport to enemy
+            LocalPlayer.Character.HumanoidRootPart.CFrame = enemy.HumanoidRootPart.CFrame * CFrame.new(0, 0, 5)
+            wait(0.1)
+            
+            -- Attack enemy
+            VirtualInputManager:SendKeyEvent(true, "E", false, game)
+            wait(0.3)
+            VirtualInputManager:SendKeyEvent(false, "E", false, game)
+            
+            -- Use fruit abilities
+            VirtualInputManager:SendKeyEvent(true, "Q", false, game)
+            wait(0.2)
+            VirtualInputManager:SendKeyEvent(false, "Q", false, game)
+        end
+    end
+end
+
+-- Auto Start Raid Function
+local function autoStartRaid()
+    -- Find raid starter NPC
+    local raidNPC = nil
+    for _, npc in pairs(Workspace:GetDescendants()) do
+        if npc.Name:find("Raid") or npc.Name:find("Dungeon") or npc.Name:find("Starter") then
+            if npc:FindFirstChild("HumanoidRootPart") then
+                raidNPC = npc
+                break
+            end
+        end
+    end
+    
+    if raidNPC then
+        -- Teleport to raid NPC
+        LocalPlayer.Character.HumanoidRootPart.CFrame = raidNPC.HumanoidRootPart.CFrame * CFrame.new(0, 0, 5)
+        wait(0.5)
+        
+        -- Start raid based on payment method
+        if raidPaymentMethod == "Money" then
+            -- Pay with money
+            VirtualInputManager:SendKeyEvent(true, "E", false, game)
+            wait(0.3)
+            VirtualInputManager:SendKeyEvent(false, "E", false, game)
+            wait(0.5)
+            
+            -- Select money option (this may need adjustment based on UI)
+            VirtualInputManager:SendKeyEvent(true, "One", false, game)
+            wait(0.2)
+            VirtualInputManager:SendKeyEvent(false, "One", false, game)
+        else
+            -- Pay with fruit
+            VirtualInputManager:SendKeyEvent(true, "E", false, game)
+            wait(0.3)
+            VirtualInputManager:SendKeyEvent(false, "E", false, game)
+            wait(0.5)
+            
+            -- Select fruit option (this may need adjustment based on UI)
+            VirtualInputManager:SendKeyEvent(true, "Two", false, game)
+            wait(0.2)
+            VirtualInputManager:SendKeyEvent(false, "Two", false, game)
+        end
+        
+        wait(2)
+    end
+end
+
+-- ============================================
+-- MAIN EXECUTION LOOPS
+-- ============================================
+
+-- Farming loops
+coroutine.wrap(function()
+    while true do
+        if autoFarmLevelEnabled then
+            autoFarmLevels()
+        end
+        if autoFarmChestsEnabled then
+            autoFarmChests()
+        end
+        wait(0.1)
+    end
+end)()
+
+-- Fruits loops
+coroutine.wrap(function()
+    while true do
+        if bringFruitsEnabled then
+            bringFruits()
+        end
+        if autoPickupFruitsEnabled then
+            autoPickupFruits()
+        end
+        if autoStoreFruitsEnabled then
+            autoStoreFruits()
+        end
+        if autoRollFruitsEnabled then
+            autoRollFruits()
+        end
+        wait(0.5)
+    end
+end)()
+
+-- Raids loops
+coroutine.wrap(function()
+    while true do
+        if autoRaidEnabled then
+            autoRaid()
+        end
+        if autoStartRaidEnabled then
+            autoStartRaid()
+        end
+        wait(1)
+    end
+end)()
+
+-- ============================================
+-- GUI VISIBILITY TOGGLE
+-- ============================================
+
+local guiVisible = true
+
+MainButton.MouseButton1Click:Connect(function()
+    guiVisible = not guiVisible
+    MainFrame.Visible = guiVisible
+    MainButton.TextColor3 = guiVisible and Color3.fromRGB(255, 0, 0) or Color3.fromRGB(100, 0, 0)
+end)
+
+-- ============================================
+-- CLEANUP FUNCTION
+-- ============================================
+
+local function cleanup()
+    MainGUI:Destroy()
+    MainButton:Destroy()
+    print("KM Blox Fruits Script: Cleaned up")
+end
+
+-- Add cleanup button
+local cleanupButton = Instance.new("TextButton")
+cleanupButton.Size = UDim2.new(0.2, 0, 0, 25)
+cleanupButton.Position = UDim2.new(0.75, 0, 0.9, 0)
+cleanupButton.BackgroundColor3 = Color3.fromRGB(150, 0, 0)
+cleanupButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+cleanupButton.Text = "Cleanup"
+cleanupButton.TextSize = 14
+cleanupButton.Font = Enum.Font.SourceSans
+cleanupButton.Parent = MainFrame
+
+cleanupButton.MouseButton1Click:Connect(function()
+    cleanup()
+end)
+
+print("========================================")
+print("KM Blox Fruits Script loaded successfully!")
+print("GUI: Black 48x48px square with red 'KM' letters")
+print("Features: Farming, Fruits, and Raids tabs")
+print("Anti-Cheat Bypass: Active")
+print("========================================")
